@@ -74,9 +74,16 @@ class BaseInstance {
         return tableSet;
     }
 
+    // reloads the tables that changed on the server since this browser cached the schema
+    refreshSchema() {
+        const config = privateApi.getConfigData('useFrontendOnlySchema', this.name);
+        if (!config) return Promise.resolve();
+        return ServerSchemaLoader(this.name, this.version, config);
+    }
+
     /**
-     * 
-     * @param {*} tasks 
+     *
+     * @param {*} tasks
      * @param {*} handler 
      * @param {*} params 
      * @returns 
