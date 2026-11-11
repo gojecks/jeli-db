@@ -188,6 +188,25 @@ class RealtimeConnector {
         });
     }
     /**
+     * A socket push carries only the changed rows; tables whose realtime query depends on them
+     * (dependsOn in the stored query) are refreshed by one pull naming the pushed tables as changed.
+     * Pushes arriving close together share that pull.
+     * @param {*} tables
+     */
+    _requestDependentSync(tables) {
+        if (this.destroyed || !tables || !tables.length) return;
+        this._changedTables = Array.from(new Set((this._changedTables || []).concat(tables)));
+        clearTimeout(this._dependentSyncTimer);
+        this._dependentSyncTimer = setTimeout(() => {
+            const request = RealtimeConnector.getRequestData(this);
+            request.data.changed = this._changedTables;
+            this._changedTables = [];
+            RealtimeConnector.coreApi.$http(request)
+                .then(res => res && res.records && this._handleIncomingData(res.records), () => null);
+        }, 300);
+    }
+
+    /**
      *
      * @param {*} context
      */

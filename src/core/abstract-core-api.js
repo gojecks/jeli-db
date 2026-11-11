@@ -230,17 +230,16 @@ class privateApi {
             if (!openedDb) return resolve(null);
 
             openedDb.decrementInstance();
-            if (!openedDb.instance) {
-                openedDb.close();
-                if (removeFromStorage) {
-                    openedDb
-                        .get(constants.RESOURCEMANAGER)
-                        .removeResource();
-                    // destroy the DB instance
-                    this.storageFacade.drop(name, resolve);
-                    this.databaseContainer.delete(name);
-                }
-            }
+            // every path resolves, callers chain a reload or redirect on it
+            if (openedDb.instance) return resolve(null);
+            openedDb.close();
+            if (!removeFromStorage) return resolve(null);
+            openedDb
+                .get(constants.RESOURCEMANAGER)
+                .removeResource();
+            // destroy the DB instance
+            this.storageFacade.drop(name, resolve);
+            this.databaseContainer.delete(name);
         });
     };
 
@@ -374,7 +373,7 @@ class privateApi {
         const canUpdate = (db && tbl);
         const tblData = privateApi.getTableData(db, tbl);
         const exisitingRefs = tblData.map(item => (item._ref || item._id));
-        const types = ['insert', 'update', 'delete', 'insertReplace'].filter(key => !!records[key]);
+        const types = ['insert', 'update', 'delete', 'insertReplace', 'retain'].filter(key => !!records[key]);
         const _ret = {
             update: { data: [], refs: [] },
             delete: { data: [], refs: [] },
@@ -388,9 +387,19 @@ class privateApi {
          * @param {*} item 
          * @returns 
          */
-        const pushUpdate = (accum, item) => {
+        // updates written through stored queries carry the primary key but no _ref/_id
+        const primaryKey = canUpdate ? (privateApi.getTable(db, tbl) || {}).primaryKey : null;
+        const findIndex = item => {
             const refId = item._ref || item._id;
-            const idx = exisitingRefs.indexOf(refId);
+            if (refId) return exisitingRefs.indexOf(refId);
+            const keyValue = primaryKey ? (item._data || item)[primaryKey] : undefined;
+            if (keyValue === undefined) return -1;
+            return tblData.findIndex(row => (row._data || row)[primaryKey] === keyValue);
+        };
+
+        const pushUpdate = (accum, item) => {
+            const idx = findIndex(item);
+            const refId = idx > -1 ? (tblData[idx]._ref || tblData[idx]._id) : null;
             if (idx > -1) {
                 const data = tblData[idx];
                 // update record(s)
@@ -440,13 +449,26 @@ class privateApi {
             },
             insert: () => records.insert.reduce(pushInsert, []),
             insertReplace: () => records.insertReplace.reduce((accum, item) => {
-                if (exisitingRefs.includes(item._ref || item._id))
+                if (findIndex(item) > -1)
                     accum = pushUpdate(accum, item);
                 else
                     accum = pushInsert(accum, item);
 
                 return accum;
-            }, [])
+            }, []),
+            // a dependent table's full key list: local rows the caller's query no longer returns are removed
+            retain: () => {
+                const keep = new Set(records.retain);
+                const removed = [];
+                for (let i = tblData.length - 1; i >= 0; i--) {
+                    const refId = tblData[i]._ref || tblData[i]._id;
+                    if (!refId || keep.has(refId)) continue;
+                    _ret.delete.data.push(tblData.splice(i, 1)[0]);
+                    _ret.delete.refs.push(refId);
+                    removed.push(refId);
+                }
+                return removed;
+            }
         });
 
         return new Promise((resolve, reject) => {
@@ -454,7 +476,8 @@ class privateApi {
                 for (const type of types) {
                     if (records[type] && records[type].length) {
                         const eventValue = taskHandler[type]();
-                        privateApi.storageFacade.broadcast(db, type, [tbl, eventValue, false]);
+                        // storage adapters know insert, update and delete; a pruned row is a delete
+                        privateApi.storageFacade.broadcast(db, type === 'retain' ? 'delete' : type, [tbl, eventValue, false]);
                     }
                 }
             }

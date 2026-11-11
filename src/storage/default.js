@@ -13,13 +13,13 @@ function DefaultStorage(config, storageUtils, callback) {
     const getStoreKey = key => `${key}:data`;
     const _recovery = `__recovery:${dbName}__`;
 
+    // set by clear(), so a dropped database is not written back for the next load
+    let dropped = false;
     if(!_hasStorage){
-        // save file so they can be retrieved on reload
-        let persisted = false;
-        const persistForRecovery = () => {
-            if(persisted) return;
-            localStorage.setItem(_recovery, JSON.stringify(Array.from(_privateStore)))
-            persisted = true;
+        // save file so they can be retrieved on reload; every hide writes, so the snapshot is never older than the data
+        const persistForRecovery = event => {
+            if (dropped || (event.type === 'visibilitychange' && document.visibilityState !== 'hidden')) return;
+            localStorage.setItem(_recovery, JSON.stringify(Array.from(_privateStore)));
         };
 
         // attach eventListener
@@ -64,6 +64,9 @@ function DefaultStorage(config, storageUtils, callback) {
         static clear(callback) {
             if (_hasStorage) {
                 self[_storageName].clear();
+            } else {
+                localStorage.removeItem(_recovery);
+                dropped = true;
             }
 
             _privateStore.clear();
