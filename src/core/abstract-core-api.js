@@ -422,7 +422,9 @@ class privateApi {
          */
         const pushInsert = (accum, item) => {
             const refId = item._ref || item._id;
-            if (refId && !exisitingRefs.includes(refId)) {
+            // a row we already hold (e.g. our own write coming back in a pull) is not news
+            if (refId && exisitingRefs.includes(refId)) return accum;
+            if (refId) {
                 tblData.push(item);
                 accum.push(item);
             }
@@ -660,7 +662,7 @@ class privateApi {
                     //empty our local recordResolver
                     privateApi.getActiveDB(appName)
                         .get(constants.RECORDRESOLVERS)
-                        .isResolved(resolvedTable, res._hash);
+                        .isResolved(resolvedTable, res._hash, res.previousHash);
 
                     // TODO: Check if we have to update during syncState
                     if (updateDB) {
@@ -699,7 +701,7 @@ class privateApi {
             const recordResolver = privateApi.getActiveDB(appName).get(constants.RECORDRESOLVERS);
             const handleResult = res => {
                 recordResolver
-                    .isResolved(tbl, res._hash)
+                    .isResolved(tbl, res._hash, res.previousHash)
                     .handleFailedRecords(tbl, (res && res.failed));
                 return res;
             };

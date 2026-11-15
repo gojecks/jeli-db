@@ -1046,7 +1046,7 @@ class DatabaseInstance extends BaseInstance {
             .then(res => {
                 Object.keys(res).forEach(tbl => {
                     var tableRes = res[tbl];
-                    recordResolver.isResolved(tbl, tableRes._hash)
+                    recordResolver.isResolved(tbl, tableRes._hash, tableRes.previousHash)
                         .handleFailedRecords(tbl, tableRes.failed);
                 });
                 return res;

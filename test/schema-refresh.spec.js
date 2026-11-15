@@ -95,7 +95,8 @@ describe('schema refresh', function () {
                 '    ? { resource: { resourceManager: { organisation: { lastModified: 9 } } } }',
                 '    : { schemas: { organisation: { TBL_NAME: "organisation", columns: [{ branding: { type: "OBJECT" } }] } } }); },',
                 '  getActiveDB: function () { return { get: function () { return { putTableResource: function (t, d) { __calls.put.push([t, d.lastModified]); }, setResource: function () { __calls.saved++; } }; } }; },',
-                '  storageFacade: { broadcast: function (db, event, args) { __calls.broadcast = [db, event, args]; } }',
+                '  storageFacade: { broadcast: function (db, event, args) { __calls.broadcast = [db, event, args]; } },',
+                '  getTable: function () { return { _hash: "local", _previousHash: "older" }; }',
                 '};',
                 'globalThis.__refresh = refreshTableSchemas;'
             ].join('\n'));
@@ -107,6 +108,41 @@ describe('schema refresh', function () {
             const [db, event, args] = sandbox.__calls.broadcast;
             assert.strictEqual(`${db}:${event}:${args[0]}`, 'core:onResolveSchema:3');
             assert.ok(args[1].organisation.columns[0].branding);
+            // the local records stay, so does the checksum they were synced to
+            assert.strictEqual(`${args[1].organisation._hash}:${args[1].organisation._previousHash}`, 'local:older');
+        });
+    });
+
+    describe('ServerSchemaLoader checksums', function () {
+        // circles comes without rows, configuration with them (loadData)
+        function load(localTables) {
+            const sandbox = sandboxWith(['src/utils/constants.js', 'src/core/application/database/schema/schema.server.js'], '', [
+                'globalThis.__calls = { broadcast: null };',
+                'getDateTimeFromTTL = function () { return 1; };',
+                `globalThis.__local = ${JSON.stringify(localTables)};`,
+                'privateApi = {',
+                '  buildHttpRequestOptions: function (db, options) { return Object.assign({ db: db }, options); },',
+                '  $http: function (request) { return Promise.resolve(request.path === "/database/resource"',
+                '    ? { resource: { resourceManager: { circles: { _hash: "server-c", _previousHash: "server-c0" }, configuration: { _hash: "server-g", _previousHash: "server-g0" } } } }',
+                '    : { schemas: { circles: { TBL_NAME: "circles", columns: [{}] }, configuration: { TBL_NAME: "configuration", columns: [{}], data: [{ _id: "1" }] } } }); },',
+                '  getActiveDB: function () { return { get: function () { var rm = { getResource: function () { return null; }, setResource: function () { return rm; }, getTableDifferences: function () { return ["circles", "configuration"]; } }; return rm; } }; },',
+                '  storageFacade: { broadcast: function (db, event, args) { __calls.broadcast = args[1]; } },',
+                '  getTable: function (db, tbl) { return __local[tbl] || null; }',
+                '};',
+                'globalThis.__load = function () { return ServerSchemaLoader("app", 1, { loadData: ["configuration"] }).then(function () { return JSON.parse(JSON.stringify(__calls.broadcast)); }); };'
+            ].join('\n'));
+            return sandbox.__load();
+        }
+
+        it('leaves a new table without the server checksum when its rows were not loaded, so the first pull is a full scan', async function () {
+            const tables = await load({});
+            assert.strictEqual(`${tables.circles._hash}:${tables.circles._previousHash}`, ':');
+            assert.strictEqual(tables.configuration._hash, 'server-g');
+        });
+
+        it('keeps an existing table at the checksum of the rows it holds', async function () {
+            const tables = await load({ circles: { _hash: 'local-c', _previousHash: 'local-c0' } });
+            assert.strictEqual(`${tables.circles._hash}:${tables.circles._previousHash}`, 'local-c:local-c0');
         });
     });
 });

@@ -116,11 +116,12 @@ class CoreDataResolver {
         }, {});
     }
     /**
-     * 
-     * @param {*} tbl 
-     * @param {*} checksum 
+     *
+     * @param {*} tbl
+     * @param {*} checksum the table hash after this write
+     * @param {*} previousHash the table hash just before it
      */
-    isResolved(tbl, checksum) {
+    isResolved(tbl, checksum, previousHash) {
         let lStorage;
         if (this._records[tbl]) {
             delete this._records[tbl];
@@ -132,8 +133,10 @@ class CoreDataResolver {
             }
         }
 
+        // only when no one else wrote between our last pull and this write, or the next pull skips their rows
         if (checksum) {
             privateApi.updateDB(this.name, tbl, function (table) {
+                if (!previousHash || previousHash !== table._hash) return;
                 table._previousHash = table._hash;
                 table._hash = checksum;
             });

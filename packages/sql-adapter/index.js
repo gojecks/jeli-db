@@ -82,8 +82,9 @@ function SqlAdapter(config, storageUtils, next) {
                 var results = await _sqlFacade.select(tbl, PAGE_SIZE, offset);
                 for (var i = 0; i < results.rows.length; i++) {
                     var row = results.rows.item(i);
-                    rows.push(columnNames.reduce((accum, key) => {
-                        accum[key] = jsonParserTypes(row[key]);
+                    // schema columns always; columns rows brought themselves (the server's _v) only when set
+                    rows.push(Object.keys(row).reduce((accum, key) => {
+                        if (key !== '_ref' && (columnNames.includes(key) || row[key] !== null)) accum[key] = jsonParserTypes(row[key]);
                         return accum;
                     }, { _id: row._ref }));
                 }
@@ -151,7 +152,7 @@ function SqlAdapter(config, storageUtils, next) {
             } else if (action) {
                 var rows = _privateStore.get(getDataName(tableName)) || [];
                 _sqlFacade.addColumns(tableName, [columnName]).catch(logError);
-                _sqlFacade.update(tableName, rows.map(row => ({ _ref: CoreSqlFacade.refOf(row), _data: { [columnName]: (row._data || row)[columnName] } })))
+                _sqlFacade.update(tableName, rows.map(row => ({ _id: row._id, [columnName]: row[columnName] })))
                     .then(logFailures, logError);
             } else {
                 _sqlFacade.dropColumn(tableName, columnName).catch(logError);

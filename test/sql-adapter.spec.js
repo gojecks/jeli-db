@@ -1,67 +1,16 @@
 const assert = require('assert');
-const vm = require('vm');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
 
-const ROOT = path.join(__dirname, '..');
-const read = p => fs.readFileSync(path.join(ROOT, p), 'utf8');
 const plain = value => JSON.parse(JSON.stringify(value));
-const hasSqlite = (() => { try { execFileSync('sqlite3', ['-version']); return true; } catch (e) { return false; } })();
-
-// stands in for cordova's sqlitePlugin: each statement runs through the sqlite3 CLI against a temp file
-function fakeSqlitePlugin(dir) {
-    let pending = 0;
-    const literal = v => v === null || v === undefined ? 'NULL' : typeof v === 'number' ? String(v) : "'" + String(v).replace(/'/g, "''") + "'";
-    const bind = (sql, args) => { let i = 0; return sql.replace(/\?/g, () => literal(args[i++])); };
-    function run(file, sql) {
-        const out = execFileSync('sqlite3', ['-json', file, sql], { stdio: ['ignore', 'pipe', 'pipe'] }).toString().trim();
-        const rows = out ? JSON.parse(out) : [];
-        return { rows: { length: rows.length, item: i => rows[i] } };
-    }
-    return {
-        idle: () => new Promise(resolve => { const check = () => pending ? setTimeout(check, 2) : resolve(); check(); }),
-        openDatabase(options) {
-            const file = path.join(dir, options.name);
-            return {
-                transaction(callback, onError, onSuccess) {
-                    pending++;
-                    setTimeout(() => {
-                        const queue = [];
-                        const tx = { executeSql: (sql, args, ok, fail) => queue.push([sql, args || [], ok, fail]) };
-                        try {
-                            callback(tx);
-                            while (queue.length) {
-                                const [sql, args, ok, fail] = queue.shift();
-                                let res;
-                                try { res = run(file, bind(sql, args)); } catch (e) {
-                                    if (!fail || fail(tx, { message: String(e.stderr || e.message) }) !== false) throw e;
-                                    continue;
-                                }
-                                ok && ok(tx, res);
-                            }
-                            onSuccess && onSuccess();
-                        } catch (e) {
-                            onError && onError(e);
-                        } finally {
-                            pending--;
-                        }
-                    });
-                }
-            };
-        }
-    };
-}
+const { hasSqlite, fakeSqlitePlugin, loadAdapter, storageUtils } = require('./helpers/fake-sqlite');
 
 (hasSqlite ? describe : describe.skip)('sql adapter', function () {
     this.timeout(20000);
     let dir, plugin, sandbox;
 
-    const storageUtils = {
-        storeMapping: { resourceName: '_r_', pendingSync: '_l_', nextSchemaSyncDate: '_nsd_' },
-        generateStruct: cache => ({ version: cache.get('version'), tables: {} })
-    };
     const open = name => new Promise(resolve => {
         const adapter = sandbox.SqlAdapter({ name: name || 'app', location: 'default', key: 'k' }, storageUtils, () => resolve(adapter));
     });
@@ -84,10 +33,7 @@ function fakeSqlitePlugin(dir) {
     beforeEach(function () {
         dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jdb-sql-'));
         plugin = fakeSqlitePlugin(dir);
-        sandbox = { console, setTimeout, window: { sqlitePlugin: plugin } };
-        vm.createContext(sandbox);
-        const source = ['packages/sql-adapter/src/utils.js', 'packages/sql-adapter/src/sql.facade.js', 'packages/sql-adapter/index.js'].map(read);
-        vm.runInContext(source.concat(['globalThis.SqlAdapter = SqlAdapter;']).join('\n;\n'), sandbox);
+        sandbox = loadAdapter(plugin);
     });
 
     afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
@@ -110,6 +56,23 @@ function fakeSqlitePlugin(dir) {
         db.broadcast('update', ['users', [{ _id: 'r1', name: 'Anna' }]]);
         await plugin.idle();
         assert.strictEqual((await reopenRows())[0].name, 'Anna');
+    });
+
+    it('stores and reloads fields the schema does not list, like the server\'s _v', async function () {
+        const db = await seed([Object.assign(ann(), { _v: 3 }), bob()]);
+        assert.deepStrictEqual(await reopenRows(), [Object.assign(ann(), { _v: 3 }), bob()]);
+
+        db.getItem('users:data')[1]._v = 1;
+        db.broadcast('update', ['users', [{ _id: 'r2', _v: 1 }]]);
+        await plugin.idle();
+        assert.strictEqual((await reopenRows())[1]._v, 1);
+
+        // a reopened database learns the table's columns from SQLite before writing a new one
+        const again = await open();
+        again.broadcast('insert', ['users', [{ _id: 'r3', name: 'Cy', _v: 1, _seen: true }], true]);
+        again.broadcast('delete', ['users', ['r1']]);
+        await plugin.idle();
+        assert.deepStrictEqual((await reopenRows()).map(r => [r._id, r._v, r._seen]), [['r2', 1, undefined], ['r3', 1, true]]);
     });
 
     it('persists deletes and truncates', async function () {

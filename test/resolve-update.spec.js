@@ -39,6 +39,14 @@ describe('resolveUpdate', () => {
         assert.deepStrictEqual(tables.user_info.rows.map(row => row.name), ['Ann', 'Bob']);
     });
 
+    it('does not report a row it already holds as an insert, e.g. our own write coming back', async () => {
+        const tables = { messages: { rows: [{ _id: 'm1', content: 'mine' }] } };
+        const { api } = load(tables);
+        const result = await api.resolveUpdate('app', 'messages', { insert: [{ _id: 'm1', content: 'mine' }, { _id: 'm2', content: 'theirs' }] });
+        assert.deepStrictEqual(tables.messages.rows.map(row => row._id), ['m1', 'm2']);
+        assert.deepStrictEqual(result.insert.refs, ['m2']);
+    });
+
     it('retain drops local rows that are not listed and stores that as a delete', async () => {
         const tables = { user_info: { primaryKey: 'uid', rows: [{ _id: 'p-me', uid: 'me' }, { _id: 'p-gone', uid: 'gone' }] } };
         const { api, broadcasts } = load(tables);
