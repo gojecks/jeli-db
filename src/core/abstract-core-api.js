@@ -331,10 +331,14 @@ class privateApi {
      * @param {*} callback 
      */
     static setStorage(dbName, config, callback) {
-        if (privateApi.databaseContainer.get(dbName).has(constants.STORAGE)) {
+        // storageName keeps separate local copies of one DB (e.g. per environment)
+        const storageName = config.storageName || dbName;
+        const container = privateApi.databaseContainer.get(dbName);
+        if (container.has(constants.STORAGE) && container.storageName === storageName) {
             callback();
             return;
         }
+        container.storageName = storageName;
 
         /**
          * default storage to memory
@@ -352,7 +356,7 @@ class privateApi {
 
             _activeDBInstance.set(constants.STORAGE, new storageInit({
                 type: config.storage,
-                name: dbName,
+                name: storageName,
                 location: config.location || 'default',
                 key: config.key || GUID(),
                 folderPath: config.folderPath || '/tmp/',
@@ -422,9 +426,7 @@ class privateApi {
          */
         const pushInsert = (accum, item) => {
             const refId = item._ref || item._id;
-            // a row we already hold (e.g. our own write coming back in a pull) is not news
-            if (refId && exisitingRefs.includes(refId)) return accum;
-            if (refId) {
+            if (refId && !exisitingRefs.includes(refId)) {
                 tblData.push(item);
                 accum.push(item);
             }
@@ -536,7 +538,8 @@ class privateApi {
                 requestState: requestState,
                 cache: cache,
                 data: reqOptions.data,
-                withClient: reqOptions.withClient
+                withClient: reqOptions.withClient,
+                responseType: reqOptions.responseType
             });
 
 
@@ -662,7 +665,7 @@ class privateApi {
                     //empty our local recordResolver
                     privateApi.getActiveDB(appName)
                         .get(constants.RECORDRESOLVERS)
-                        .isResolved(resolvedTable, res._hash, res.previousHash);
+                        .isResolved(resolvedTable, res._hash);
 
                     // TODO: Check if we have to update during syncState
                     if (updateDB) {
@@ -701,7 +704,7 @@ class privateApi {
             const recordResolver = privateApi.getActiveDB(appName).get(constants.RECORDRESOLVERS);
             const handleResult = res => {
                 recordResolver
-                    .isResolved(tbl, res._hash, res.previousHash)
+                    .isResolved(tbl, res._hash)
                     .handleFailedRecords(tbl, (res && res.failed));
                 return res;
             };

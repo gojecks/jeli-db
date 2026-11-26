@@ -116,12 +116,27 @@ class CoreDataResolver {
         }, {});
     }
     /**
+     * forgets pending writes for these refs, so a row that will never be pushed (e.g. a message the member
+     * deleted after it failed to send) does not ride along with the next sync
+     * @param {*} tbl
+     * @param {*} refs
+     */
+    discard(tbl, refs) {
+        const pending = this._records[tbl];
+        if (!pending || !pending.data || !refs || !refs.length) return this;
+        refs.forEach(ref => ['insert', 'update', 'delete'].forEach(type => {
+            if (pending.data[type]) delete pending.data[type][ref];
+        }));
+        privateApi.storageFacade.set(privateApi.storeMapping.pendingSync, this._records, this.name);
+        return this;
+    }
+
+    /**
      *
      * @param {*} tbl
-     * @param {*} checksum the table hash after this write
-     * @param {*} previousHash the table hash just before it
+     * @param {*} checksum
      */
-    isResolved(tbl, checksum, previousHash) {
+    isResolved(tbl, checksum) {
         let lStorage;
         if (this._records[tbl]) {
             delete this._records[tbl];
@@ -133,10 +148,8 @@ class CoreDataResolver {
             }
         }
 
-        // only when no one else wrote between our last pull and this write, or the next pull skips their rows
         if (checksum) {
             privateApi.updateDB(this.name, tbl, function (table) {
-                if (!previousHash || previousHash !== table._hash) return;
                 table._previousHash = table._hash;
                 table._hash = checksum;
             });

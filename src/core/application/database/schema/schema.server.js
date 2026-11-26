@@ -77,7 +77,7 @@ function ServerSchemaLoader(dbName, version, config, lastLoadedTime) {
                         // set an empty data 
                         if (mergeResponse.schemas[tbl]) {
                             // extend table
-                            dbTables[tbl] = keepLocalChecksum(dbName, tbl, Object.assign(mergeResponse.schemas[tbl], dbResource[tbl]));
+                            dbTables[tbl] = Object.assign(mergeResponse.schemas[tbl], dbResource[tbl]);
                         }
                     }
                     // register DB to QueryDB
@@ -147,15 +147,6 @@ function ServerSchemaLoader(dbName, version, config, lastLoadedTime) {
     });
 };
 
-// a table takes the server's checksum only with its rows, or the realtime pull skips the rows it never got
-function keepLocalChecksum(dbName, tbl, definition) {
-    if (Array.isArray(definition.data)) return definition;
-    var local = privateApi.getTable(dbName, tbl);
-    definition._hash = (local && local._hash) || '';
-    definition._previousHash = (local && local._previousHash) || '';
-    return definition;
-}
-
 // reloads the named tables' resource entries and schemas from the server, keeping their local records
 function refreshTableSchemas(dbName, version, tableNames) {
     var activeDB = privateApi.getActiveDB(dbName);
@@ -170,7 +161,7 @@ function refreshTableSchemas(dbName, version, tableNames) {
                 tableNames.forEach(function (tbl) {
                     if (!response || !response.schemas || !response.schemas[tbl]) return;
                     if (serverTables[tbl]) resource.putTableResource(tbl, serverTables[tbl]);
-                    dbTables[tbl] = keepLocalChecksum(dbName, tbl, Object.assign(response.schemas[tbl], serverTables[tbl] || {}));
+                    dbTables[tbl] = Object.assign(response.schemas[tbl], serverTables[tbl] || {});
                 });
                 resource.setResource();
                 privateApi.storageFacade.broadcast(dbName, DB_EVENT_NAMES.RESOLVE_SCHEMA, [version, dbTables]);

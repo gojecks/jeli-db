@@ -120,7 +120,7 @@ function startSyncState(appName, serverResource, activeDB) {
                     // set checksum to hash from data syncing
                     if (responseData.dataSync.ok){
                         activeDB.get(DatabaseSyncConnector.coreApi.constants.RECORDRESOLVERS)
-                        .isResolved(currentProcessTbl, responseData.dataSync._hash, responseData.dataSync.previousHash)
+                        .isResolved(currentProcessTbl, responseData.dataSync._hash)
                         .handleFailedRecords(currentProcessTbl, (responseData.dataSync && responseData.dataSync.failed))
                     }
                 } else if (responseData._hash){

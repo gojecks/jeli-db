@@ -63,7 +63,9 @@ function DefaultStorage(config, storageUtils, callback) {
 
         static clear(callback) {
             if (_hasStorage) {
-                self[_storageName].clear();
+                // only this DB's keys, clear() would wipe every app's data and the auth session
+                const store = self[_storageName];
+                Object.keys(store).filter(key => key.startsWith(dbName + ':')).forEach(key => store.removeItem(key));
             } else {
                 localStorage.removeItem(_recovery);
                 dropped = true;

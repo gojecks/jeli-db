@@ -104,16 +104,19 @@ class RealtimeConnector {
             };
         }
 
-        // attach checksum only when existingDBMode
+        // attach checksum only when existingDBMode; a table this device never finished pulling starts with a full
+        // scan even when it exists (its hash came with the schema, not with its rows)
         for (const ctbl in _queryPayload) {
             let checkSum = { current: null, previous: null };
-            if (context.isExistingDBMode) {
+            const table = RealtimeConnector.coreApi.getTable(dbName, ctbl);
+            if (context.isExistingDBMode && table && table._realtimeSynced) {
                 checkSum = RealtimeConnector.coreApi.getTableCheckSum(dbName, ctbl);
                 if (!checkSum.current) checkSum.previous = "";
             }
 
             _queryPayload[ctbl].checksum = checkSum;
         }
+        context.requestedTables = Object.keys(_queryPayload);
         // set existing mode to true so that we can capture checksum for next request
         context.isExistingDBMode = true;
 
@@ -128,6 +131,15 @@ class RealtimeConnector {
 
         return requestData;
     };
+
+    static markSynced(dbName, tables) {
+        (tables || []).forEach(tbl => {
+            const table = RealtimeConnector.coreApi.getTable(dbName, tbl);
+            if (table && !table._realtimeSynced) {
+                RealtimeConnector.coreApi.updateDB(dbName, tbl, def => { def._realtimeSynced = true; });
+            }
+        });
+    }
 
     get ref() {
         return this.options.type;
@@ -236,6 +248,8 @@ class RealtimeConnector {
             this.errorCount = 0;
             this.options.syncId = res.syncId;
             this._handleIncomingData(res.records);
+            // no syncId: the server has sent everything, so later pulls can start from the table's hash
+            if (!res.syncId) RealtimeConnector.markSynced(this.dbName, this.requestedTables);
             initiatePolling(res.syncId ? 10 : (ctimer || 60000));
         };
 

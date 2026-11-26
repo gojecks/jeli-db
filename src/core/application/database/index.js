@@ -1031,6 +1031,16 @@ class DatabaseInstance extends BaseInstance {
         return result;
     }
 
+    /**
+     * Drops the pending sync of these rows in a table; the rows themselves stay until deleted.
+     * @param {*} table
+     * @param {*} refs
+     */
+    discardPending(table, refs) {
+        privateApi.getActiveDB(this.name).get(constants.RECORDRESOLVERS).discard(table, refs);
+        return this;
+    }
+
     syncAll(stopOnFailedTransaction) {
         var ignoreSync = privateApi.getConfigData('ignoreSync', this.name);
         var recordResolver = privateApi.getActiveDB(this.name).get(constants.RECORDRESOLVERS);
@@ -1046,7 +1056,7 @@ class DatabaseInstance extends BaseInstance {
             .then(res => {
                 Object.keys(res).forEach(tbl => {
                     var tableRes = res[tbl];
-                    recordResolver.isResolved(tbl, tableRes._hash, tableRes.previousHash)
+                    recordResolver.isResolved(tbl, tableRes._hash)
                         .handleFailedRecords(tbl, tableRes.failed);
                 });
                 return res;

@@ -23,8 +23,7 @@ class AbstractContainer extends Map{
 
     open() {
         if (this.opened) return true;
-        if (this.closed) return !this.incrementInstance();
-
+        // a closed DB reopens with fresh resolvers so the new open() config (e.g. serviceHost) is registered
         this._open = true;
         this._closed = false;
         // set all required handlers

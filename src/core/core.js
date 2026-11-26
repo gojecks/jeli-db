@@ -31,6 +31,8 @@ function Database(name, version) {
         // set the storage path you prefer
         // supported are memory|localstorage|sessionStorage|indexeddb|sql|flatfile
         storage: 'memory',
+        // local storage key for this DB, defaults to its name; set one per environment to keep their data apart
+        storageName: null,
         isClientMode: false,
         isLoginRequired: false,
         // DB schema will be loaded from path

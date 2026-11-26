@@ -5,41 +5,33 @@ const path = require('path');
 
 const source = fs.readFileSync(path.join(__dirname, '../src/core/application/resolvers/data.js'), 'utf8');
 
-// a table at `hash`; isResolved's write lands in table
-function load(hash) {
-    const table = { _hash: hash, _previousHash: 'older' };
+// a resolver with pending writes; what it persists lands in saved
+function load(pending) {
+    const saved = [];
     const sandbox = {
         privateApi: {
-            storageFacade: { get: () => null, set: () => {} },
-            storeMapping: { pendingSync: '_l_' },
-            updateDB: (db, tbl, fn) => {
-                const ret = { _hash: table._hash, _previousHash: table._previousHash };
-                fn(ret);
-                Object.assign(table, ret);
-            }
+            storageFacade: { get: () => JSON.parse(JSON.stringify(pending)), set: (key, value) => saved.push(JSON.parse(JSON.stringify(value))) },
+            storeMapping: { pendingSync: '_l_' }
         },
         isemptyobject: obj => !Object.keys(obj).length
     };
     vm.runInNewContext(source + '\nthis.CoreDataResolver = CoreDataResolver;', sandbox);
-    return { resolver: new sandbox.CoreDataResolver('app'), table };
+    return { resolver: new sandbox.CoreDataResolver('app'), saved };
 }
 
-describe('CoreDataResolver#isResolved checksum', () => {
-    it('moves to the write\'s hash when the table was at the hash just before it', () => {
-        const { resolver, table } = load('h1');
-        resolver.isResolved('messages', 'h2', 'h1');
-        assert.strictEqual(`${table._hash}:${table._previousHash}`, 'h2:h1');
+describe('CoreDataResolver#discard', () => {
+    it('forgets the pending writes of the given rows and keeps the others', () => {
+        const { resolver, saved } = load({ messages: { data: { insert: { m1: true, m2: true }, update: { m1: { a: 1 } }, delete: {} }, columns: {} } });
+        resolver.discard('messages', ['m1']);
+        const data = resolver.records.messages.data;
+        assert.deepStrictEqual(Object.keys(data.insert), ['m2']);
+        assert.deepStrictEqual(Object.keys(data.update), []);
+        assert.deepStrictEqual(Object.keys(saved[0].messages.data.insert), ['m2'], 'the change is persisted');
     });
 
-    it('keeps its hash when someone else wrote in between, so the next pull still fetches their rows', () => {
-        const { resolver, table } = load('h1');
-        resolver.isResolved('messages', 'h3', 'h2');
-        assert.strictEqual(`${table._hash}:${table._previousHash}`, 'h1:older');
-    });
-
-    it('keeps its hash when the response does not say what came before', () => {
-        const { resolver, table } = load('h1');
-        resolver.isResolved('messages', 'h2');
-        assert.strictEqual(table._hash, 'h1');
+    it('does nothing for a table without pending writes', () => {
+        const { resolver, saved } = load({});
+        resolver.discard('messages', ['m1']);
+        assert.strictEqual(saved.length, 0);
     });
 });
