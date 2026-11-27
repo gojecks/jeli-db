@@ -6,7 +6,7 @@
  */
 function DefaultStorage(config, storageUtils, callback) {
     'use strict';
-    const dbName = config.name;
+    let dbName = config.name;
     let   _privateStore = new Map();
     const _hasStorage = (self && !!self[config.type]);
     const _storageName = config.type;

@@ -132,7 +132,7 @@ function transactionInsert(data, hardInsert, tableName) {
          */
         const len = data.length;
         for (let i = 0; i < len; i++) {
-            const item = data.shift();
+            let item = data.shift();
             if(this.processData && !isobject(item)){
                 item = copyDataByIndex(defaultValueGenerator.columnKeys, item);
             }

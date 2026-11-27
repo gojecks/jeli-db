@@ -154,7 +154,7 @@ class SocketPeer2Peer {
         };
 
         channel.onmessage = (event) => {
-            const data = event.data;
+            let data = event.data;
             try { data = JSON.parse(data); } catch (e) { /* raw string */ }
             this._onMessage(data);
         };
