@@ -496,6 +496,32 @@ class privateApi {
      * @param {*} options: {tbl, path, method}
      * @returns 
      */
+    // open({ auth: { appKey, token(org, app) } }): pick the Authorization header from the route's AUTH_TYPE
+    static resolveAuthorization(resolver, requestState, withClient, org, app) {
+        const auth = resolver.auth;
+        const type = Number(requestState.AUTH_TYPE) || 0;
+        // keep withClient's own key, ours would target this app instead
+        if (!auth || (withClient && (!type || (type != 1 && withClient.appKey)))) return null;
+        const access = (type > 0 && auth.token) ? auth.token(org, app) : null;
+        const bearer = access && (access.bearer || access.accessToken);
+        // AUTH_TYPE 2 accepts appKey or token: use appKey once the token has expired
+        if (bearer && !(type == 2 && this.isTokenExpired(access, bearer))) return `Bearer ${bearer}`;
+        return `Basic ${(withClient && withClient.appKey) || auth.appKey}`;
+    }
+
+    static isTokenExpired(access, bearer) {
+        let expiresAt = access.expires_at;
+        if (!expiresAt) {
+            try {
+                const exp = JSON.parse(Base64Fn.decode(bearer.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).exp;
+                expiresAt = exp ? exp * 1000 : 0;
+            } catch (e) {
+                return false;
+            }
+        }
+        return !!expiresAt && expiresAt <= Date.now();
+    }
+
     static buildHttpRequestOptions(dbName, reqOptions) {
         let options = { isErrorState: true };
         const resolver = this.getActiveDB(dbName).get(constants.RESOLVERS).get();
@@ -503,7 +529,7 @@ class privateApi {
             const org = reqOptions.withClient?.organisation || resolver.organisation;
             const app = reqOptions.withClient?.application || dbName;
             const headers = {
-                Authorization: (reqOptions.withClient && reqOptions.withClient.appKey) ? `Basic ${reqOptions.withClient.appKey}` : "Bearer *",
+                Authorization: this.resolveAuthorization(resolver, requestState, reqOptions.withClient, org, app) || ((reqOptions.withClient && reqOptions.withClient.appKey) ? `Basic ${reqOptions.withClient.appKey}` : "Bearer *"),
                 'X-REQ-OPTS': Base64Fn.encode(
                     `${org}:${app}:${tbl}:${(Math.floor(+new Date / 1000) * 1000)}:${resolver.nonce || ''}`
                 )

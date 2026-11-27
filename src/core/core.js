@@ -25,6 +25,8 @@ function Database(name, version) {
         // provide an interceptor the will be called for all outgoing request
         // this is usefull for adding authorization header to outgoing request
         interceptor: null,
+        // { appKey, token(org, app) }: sets Authorization from each route's AUTH_TYPE (runs before interceptor)
+        auth: null,
         // provide a custom XHR that will be used for all request
         // default to internal XHR
         $ajax: null,
