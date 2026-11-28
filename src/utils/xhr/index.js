@@ -288,6 +288,13 @@ class AjaxSetup {
                     }
 
                     const result = this.parseJSON((request.responseText || '').trim(), false);
+                    // status 0 with no body: blocked (usually CORS) or unreachable
+                    if (!response.success && request.status == 0 && !result) {
+                        return reject({ status: 0, message: 'Network request failed' });
+                    }
+                    if (!response.success && result && typeof result === 'object' && result.status === undefined) {
+                        result.status = request.status;
+                    }
                     if (response.success) {
                         resolve(result);
                         if (options.cache) {

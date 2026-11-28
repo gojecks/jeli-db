@@ -68,7 +68,9 @@ function Database(name, version) {
          */
         waitApiToLoad: true,
         // DB key for encrytion and decryption
-        key: null
+        key: null,
+        // open without the server schema when it is unreachable (e.g. CORS); reasons land in jeliInstance.warnings
+        openOnNetworkError: false
     });
 
     const dbPromiseExtension = new DBPromiseExtension(
@@ -93,13 +95,16 @@ function Database(name, version) {
      */
     function open(userConfig) {
         Object.assign(dbConfig, userConfig);
+        jeliInstance.warnings = [];
         inProduction = dbConfig.isClientMode || false;
         return new DBPromise(function (resolve, reject) {
             if (name) {
                 //set the current active DB
+                // a failed open must not leave the DB marked open, or every retry throws "already open"
+                var failOpen = err => privateApi.closeDB(name).then(() => reject(err));
                 privateApi
                     .setActiveDB(name)
-                    .setStorage(name, dbConfig, () => onOpenDataBase(resolve, reject));
+                    .setStorage(name, dbConfig, () => onOpenDataBase(resolve, failOpen));
             } else {
                 jeliInstance.message = "There was an error creating your DB, either DB name or version number is missing";
                 jeliInstance.mode = "errorMode";
@@ -181,8 +186,12 @@ function Database(name, version) {
         if (!dbConfig.disableApiLoading && dbConfig.serviceHost && requestMapping) {
             var apiMappingRequest = requestMapping.resolveCustomApis();
             if (dbConfig.waitApiToLoad) {
-                apiMappingRequest.then(continueProcess, continueProcess);
+                apiMappingRequest.then(continueProcess, err => {
+                    addWarning('functions', err);
+                    continueProcess();
+                });
             } else {
+                apiMappingRequest.then(null, err => addWarning('functions', err));
                 continueProcess();
             }
             requestMapping = apiMappingRequest = null;
@@ -192,6 +201,30 @@ function Database(name, version) {
     }
 
 
+
+    // network: blocked by the browser (CORS) or unreachable; origin: the server refused this site's origin
+    function blockedKind(err) {
+        var data = (err && err.netData) || err || {};
+        if (data.type === 'jOriginException') return 'origin';
+        if (data.status === 0) return 'network';
+        return null;
+    }
+
+    function addWarning(source, err) {
+        var data = (err && err.netData) || err || {};
+        var kind = blockedKind(err) || 'error';
+        var host = dbConfig.serviceHost || 'the server';
+        var origin = (data.reason && data.reason.origin) || ((typeof location !== 'undefined' && location.origin) ? location.origin : 'this origin');
+        var message;
+        if (kind === 'origin') {
+            message = 'Could not load ' + source + ': ' + host + ' refused requests from ' + origin + ' because it is not in the application\'s whitelisted domains.';
+        } else if (kind === 'network') {
+            message = 'Could not load ' + source + ' from ' + host + ': the request was blocked or the server is unreachable. This is usually CORS: the server does not allow requests from ' + origin + '.';
+        } else {
+            message = 'Could not load ' + source + ' from ' + host + (data.status ? ' (status ' + data.status + ')' : '') + ((err && err.message) ? ': ' + err.message : '.');
+        }
+        jeliInstance.warnings.push({ source: source, kind: kind, status: data.status, origin: origin, message: message });
+    }
 
     // Start DB
     function startDB(resolve, reject) {
@@ -214,6 +247,12 @@ function Database(name, version) {
 
         // returns a next function for eventing
         var nextCallack = eventType => () => dbPromiseExtension.call(eventType, [jeliInstance, _allDone]);
+        // no nextSyncDate on fallback, so the next open retries the schema
+        var openOrReject = fallback => err => {
+            if (!dbConfig.openOnNetworkError || !blockedKind(err)) return reject(err);
+            addWarning('the database schema', err);
+            fallback();
+        };
 
         /**
          * dataBase exists
@@ -237,7 +276,7 @@ function Database(name, version) {
                  * check for updated schema from FO service
                  */
                 if (dbConfig.useFrontendOnlySchema && dbConfig.alwaysCheckSchema && (dbChecker[nextSyncDataVar] || 0) <= Date.now()) {
-                    ServerSchemaLoader(name, version, dbConfig.useFrontendOnlySchema).then(_allDone, reject);
+                    ServerSchemaLoader(name, version, dbConfig.useFrontendOnlySchema).then(_allDone, openOrReject(() => _allDone()));
                 } else {
                     _allDone();
                 }
@@ -268,19 +307,24 @@ function Database(name, version) {
              * trigger our create and update mode
              */
             if (dbConfig.useFrontendOnlySchema) {
-                ServerSchemaLoader(name, version, dbConfig.useFrontendOnlySchema).then(nextCallack(Database.EVENT_TYPES.ONCREATE), reject);
+                ServerSchemaLoader(name, version, dbConfig.useFrontendOnlySchema).then(nextCallack(Database.EVENT_TYPES.ONCREATE), openOrReject(() => {
+                    createEmptySchema();
+                    _allDone();
+                }));
             } else {
-                schemaManager.create(nextCallack(Database.EVENT_TYPES.ONCREATE), function () {
-                    _activeDBApi.get(constants.RESOURCEMANAGER).setResource({
-                        started: +new Date,
-                        lastUpdated: +new Date,
-                        resourceManager: {},
-                        lastSyncedDate: null
-                    });
-                    // store the DB version
-                    privateApi.storageFacade.broadcast(name, DB_EVENT_NAMES.RESOLVE_SCHEMA, [version, {}]);
-                });
+                schemaManager.create(nextCallack(Database.EVENT_TYPES.ONCREATE), createEmptySchema);
             }
+        }
+
+        function createEmptySchema() {
+            _activeDBApi.get(constants.RESOURCEMANAGER).setResource({
+                started: +new Date,
+                lastUpdated: +new Date,
+                resourceManager: {},
+                lastSyncedDate: null
+            });
+            // store the DB version
+            privateApi.storageFacade.broadcast(name, DB_EVENT_NAMES.RESOLVE_SCHEMA, [version, {}]);
         }
     }
 
