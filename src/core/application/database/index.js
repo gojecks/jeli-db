@@ -19,8 +19,9 @@ class BaseInstance {
         const httpRequestOptions = privateApi.buildHttpRequestOptions(this.name, options);
         // no request Match found
         if (httpRequestOptions.isErrorState) {
-            console.log('Invalid or missing api: ' + options.path);
-            return Promise.reject({ message: "There was an error please try again later" });
+            const route = `${(options.method || 'GET').toUpperCase()} ${options.path}`;
+            console.error(`Invalid or missing api: ${route} (not in the app's api mapping)`);
+            return Promise.reject({ message: "There was an error please try again later", code: 'API_NOT_MAPPED', route });
         }
 
         // set the postData
