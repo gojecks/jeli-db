@@ -26,7 +26,7 @@ function TransactionInsertReplace(records, updateRef) {
     const recordLen = records.length;
 
     for (let idx = 0; idx < recordLen; idx++) {
-        const record = records[idx];
+        let record = records[idx];
         const recordRefIndex = updateRefMapper.indexOf(record[updateRef]);
         if (!validator(record, idx)) continue;
         if (recordRefIndex > -1) {

@@ -105,6 +105,7 @@ class SocketService {
             })
             .on('db:update', eventData => {
                 this.parentContext._handleIncomingData(eventData);
+                if (this.parentContext._requestDependentSync) this.parentContext._requestDependentSync(Object.keys(eventData || {}));
                 socketHeartBeat();
             })
             .on('pong', () => socketHeartBeat())

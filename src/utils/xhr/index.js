@@ -113,8 +113,9 @@ class AjaxSetup {
                 options.url += ((/\?/).test(options.url) ? '&' : '?') + options.data;
             }
 
-            if (!options.cache) {
-                options.url += ((/\?/).test(options.url) ? '&' : '?') + '_=' + (new Date()).getTime();
+            // binary responses rely on the browser's HTTP cache, so their URL must stay stable
+            if (!options.cache && !options.responseType) {
+                options.url +=((/\?/).test(options.url) ? '&' : '?') + '_=' + (new Date()).getTime();
             }
         }
     }
@@ -178,6 +179,9 @@ class AjaxSetup {
      */
     static sendRequest(request, options) {
         request.open(options.type, options.url, options.asynchronous);
+        if (options.responseType) {
+            request.responseType = options.responseType;
+        }
         //handle before send
         //function recieves the XMLHTTPREQUEST
         if (options.beforeSend && isfunction(options.beforeSend)) {
@@ -275,7 +279,22 @@ class AjaxSetup {
                         $cookie('X-CSRF-TOKEN', _csrfToken);
                     }
 
+                    if (options.responseType) {
+                        if (response.success) return resolve(request.response);
+                        // error bodies are still JSON, just delivered as a blob
+                        const body = request.response;
+                        return (body && body.text ? body.text() : Promise.resolve(''))
+                            .then(text => reject(this.parseJSON((text || '').trim(), false)), () => reject({ status: request.status }));
+                    }
+
                     const result = this.parseJSON((request.responseText || '').trim(), false);
+                    // status 0 with no body: blocked (usually CORS) or unreachable
+                    if (!response.success && request.status == 0 && !result) {
+                        return reject({ status: 0, message: 'Network request failed' });
+                    }
+                    if (!response.success && result && typeof result === 'object' && result.status === undefined) {
+                        result.status = request.status;
+                    }
                     if (response.success) {
                         resolve(result);
                         if (options.cache) {

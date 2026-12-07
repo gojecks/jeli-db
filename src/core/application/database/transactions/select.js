@@ -485,7 +485,7 @@ function transactionSelect(selectFields, definition) {
 
         var pagination = null;
         if (queryDefinition.pagination){
-            const limit = QueryLimitMethods.parseLimit(queryDefinition.limit);
+            let limit = QueryLimitMethods.parseLimit(queryDefinition.limit);
             const total = _sData.length;
             // L(n) limit type
             if (0 > limit[0]) {

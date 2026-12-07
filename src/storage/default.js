@@ -6,20 +6,20 @@
  */
 function DefaultStorage(config, storageUtils, callback) {
     'use strict';
-    const dbName = config.name;
+    let dbName = config.name;
     let   _privateStore = new Map();
     const _hasStorage = (self && !!self[config.type]);
     const _storageName = config.type;
     const getStoreKey = key => `${key}:data`;
     const _recovery = `__recovery:${dbName}__`;
 
+    // set by clear(), so a dropped database is not written back for the next load
+    let dropped = false;
     if(!_hasStorage){
-        // save file so they can be retrieved on reload
-        let persisted = false;
-        const persistForRecovery = () => {
-            if(persisted) return;
-            localStorage.setItem(_recovery, JSON.stringify(Array.from(_privateStore)))
-            persisted = true;
+        // save file so they can be retrieved on reload; every hide writes, so the snapshot is never older than the data
+        const persistForRecovery = event => {
+            if (dropped || (event.type === 'visibilitychange' && document.visibilityState !== 'hidden')) return;
+            localStorage.setItem(_recovery, JSON.stringify(Array.from(_privateStore)));
         };
 
         // attach eventListener
@@ -63,7 +63,12 @@ function DefaultStorage(config, storageUtils, callback) {
 
         static clear(callback) {
             if (_hasStorage) {
-                self[_storageName].clear();
+                // only this DB's keys, clear() would wipe every app's data and the auth session
+                const store = self[_storageName];
+                Object.keys(store).filter(key => key.startsWith(dbName + ':')).forEach(key => store.removeItem(key));
+            } else {
+                localStorage.removeItem(_recovery);
+                dropped = true;
             }
 
             _privateStore.clear();

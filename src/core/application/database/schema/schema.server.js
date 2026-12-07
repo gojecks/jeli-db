@@ -133,7 +133,9 @@ function ServerSchemaLoader(dbName, version, config, lastLoadedTime) {
                 }
 
                 errorInstance.netData = ({
-                    status: res.status,
+                    status: res && res.status,
+                    type: res && res.type,
+                    reason: res && res.reason,
                     state: state,
                     $retry: retryFN
                 });

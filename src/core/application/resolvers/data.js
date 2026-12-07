@@ -116,9 +116,25 @@ class CoreDataResolver {
         }, {});
     }
     /**
-     * 
-     * @param {*} tbl 
-     * @param {*} checksum 
+     * forgets pending writes for these refs, so a row that will never be pushed (e.g. a message the member
+     * deleted after it failed to send) does not ride along with the next sync
+     * @param {*} tbl
+     * @param {*} refs
+     */
+    discard(tbl, refs) {
+        const pending = this._records[tbl];
+        if (!pending || !pending.data || !refs || !refs.length) return this;
+        refs.forEach(ref => ['insert', 'update', 'delete'].forEach(type => {
+            if (pending.data[type]) delete pending.data[type][ref];
+        }));
+        privateApi.storageFacade.set(privateApi.storeMapping.pendingSync, this._records, this.name);
+        return this;
+    }
+
+    /**
+     *
+     * @param {*} tbl
+     * @param {*} checksum
      */
     isResolved(tbl, checksum) {
         let lStorage;
