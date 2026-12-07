@@ -1,0 +1,14 @@
+{
+    "compilerOptions": {
+        "strict": true,
+        "noEmit": true,
+        "target": "es2020",
+        "module": "commonjs",
+        "esModuleInterop": false,
+        "lib": ["es2020", "dom"],
+        "types": [],
+        "baseUrl": ".",
+        "paths": { "@jeli/db": ["../.."], "@jeli/db/*": ["../../*"] }
+    },
+    "files": ["usage.ts"]
+}

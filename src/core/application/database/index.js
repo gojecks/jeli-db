@@ -621,7 +621,7 @@ class DatabaseInstance extends BaseInstance {
                 if (isequal(transaction.type, "insert")) {
                     tx.insert(transaction.data, transaction.hardInsert, transaction.table);
                 } else if (isequal(transaction.type, "update")) {
-                    tx.update(transaction.data, transaction.query, transaction.table);
+                    tx.update([[transaction.query, transaction.data]], transaction.table);
                 } else if (isequal(transaction.type, "delete")) {
                     tx.delete(transaction.query, transaction.table);
                 }
@@ -642,7 +642,8 @@ class DatabaseInstance extends BaseInstance {
                 ret.result.transactions = txRes;
                 ret.timing = performance.now() - time;
                 if (!passed) return reject(ret);
-                // process syncing
+                // same rule as execute(): only push when live is enabled
+                if (!privateApi.getConfigData('live', this.name)) return resolve(ret.result);
                 this.syncAll().then(
                     sync => resolve(Object.assign(ret.result, { sync })),
                     sync => reject(Object.assign(ret.result, { sync }))

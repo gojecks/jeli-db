@@ -39,7 +39,7 @@ function updatePluginFn(query, handler) {
     return function (db) {
         db
             .transaction(query.table, 'writeonly')
-            .update(updateRecords, query.isMany)
+            .update(updateRecords)
             .execute(query.ignoreSync, false, query.rollbackOnError)
             .then(handler.onSuccess, handler.onError)
             .catch(handler.onError)

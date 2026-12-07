@@ -1,7 +1,7 @@
 {
     "name": "jdb.sql.adapter",
     "version": "1.0.2-beta",
-    "description": "sqlite adapters for jelidb",
+    "description": "sqlite adapters for @jeli/db",
     "main": "index.js",
     "files": [
         "index.js"

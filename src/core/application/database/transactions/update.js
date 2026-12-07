@@ -1,11 +1,11 @@
 /**
  * 
- * @param {*} updateRecords 
- * @param {*} isMany 
+ * @param {*} updateRecords [[where, changes], ...]
+ * @param {*} tableName defaults to the first table of the transaction
  * @returns 
  */
-function transactionUpdate(updateRecords) {
-    const tableName = this.rawTables[0];
+function transactionUpdate(updateRecords, tableName) {
+    tableName = tableName || this.rawTables[0];
     const tableInfo = this.getTableInfo(tableName);
     const time = performance.now();
     const columns = tableInfo.columns[0];

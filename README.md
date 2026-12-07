@@ -1,12 +1,14 @@
-# jeli-db (`jelidb`)
+# jeli-db (`@jeli/db`)
 
 A client-side database for web apps. Tables live in the browser (IndexedDB, WebSQL/SQL or a flat-file store), are
 queried through a transaction API or the `jQl` command language, and can sync with a FrontendOnly backend, including
 live updates over a realtime socket.
 
 ```sh
-npm install jelidb
+npm install @jeli/db
 ```
+
+Versions up to 1.x were published as `jelidb`; 3.0.0 onwards is `@jeli/db`.
 
 ## Quick start
 
@@ -21,12 +23,19 @@ jdb('Shop', 1)
     .then(event => {
         const db = event.result;
 
-        // transaction API
+        // transaction API: write mode for insert/update/delete, read mode for select
         db.transaction('products', 'write')
-            .onSuccess(tx => tx.result.insert([{ sku: 'A1', name: 'Lamp' }]).execute());
+            .insert([{ sku: 'A1', name: 'Lamp' }])
+            .update([[{ sku: 'A1' }, { name: 'Desk lamp' }]])      // [where, changes] pairs
+            .execute();
 
-        // reading through jQl: select -[fields] -[table] -where(...) -limit(...) -orderBy(...)
-        db.jQl('select -* -products', { onSuccess: console.log, onError: console.error });
+        db.transaction('products', 'read')
+            .select('*', { where: { sku: 'A1' } })
+            .execute()
+            .then(res => console.log(res.getResult()));
+
+        // jQl: select -[fields] -[table] -where(...) -limit(...) -orderBy(...)
+        db.jQl('select -* -products').then(console.log, console.error);
     });
 ```
 
@@ -34,7 +43,26 @@ jdb('Shop', 1)
 `ignoreSync`, `isClientMode`, `isLoginRequired`, `interceptor` and `useFrontendOnlySchema`. See
 [`@types/index.d.ts`](@types/index.d.ts) for the full API.
 
-## What's inside
+## Files in the package
+
+Every file is a UMD bundle: load it with a `<script>` tag (it sets the global in the table), `require()` or AMD.
+
+| File | Global | Contents |
+|---|---|---|
+| `dist/jdb.js`, `dist/jdb.min.js` | `jdb` | The database (the package's `main` is the minified one) |
+| `dist/adapters/indexeddb/index.js` | `IndexedDBAdapter` | IndexedDB storage |
+| `dist/adapters/sql/index.js` | `sqlAdapter` | WebSQL/SQL storage |
+| `dist/adapters/flat-file/index.js` | `FlatFileAdapter` | Flat-file storage |
+| `dist/connectors/sync.js` | `DatabaseSyncConnector` | Push/pull sync with a FrontendOnly backend |
+| `dist/connectors/realtime.js` | `RealTimeConnector` | Realtime socket channels and presence |
+| `dist/connectors/scheduler.js` | `SchedulerConnector` | Scheduled sync |
+| `dist/services/users.js`, `dist/services/sessions.js` | `UserService`, `SessionService` | User and session services |
+| `@types/index.d.ts` | | TypeScript definitions |
+
+Storage adapters other than memory, localStorage and sessionStorage ship here: register one with
+`jdb.storageAdapter.add(name, Adapter)` before `open()`.
+
+## Source layout (this repo)
 
 | Path | Contents |
 |---|---|
@@ -57,11 +85,16 @@ retries once.
 ```sh
 npm install
 npm test             # mocha, test/**/*.spec.js
-npm run build:pack   # rebuild dist/ (jdb.js, connectors, adapters, services)
+npm run build        # rebuild dist/ (scripts/build.js)
+npm run test:types   # compile test/types/usage.ts against the declarations (after build)
 ```
 
-Apps consume the bundled `dist/`, not `src/`, so rebuild after every change. Use `build:pack`: `npm run jdb` runs a
-task chain that empties `dist/` and then stops on a missing grunt task, leaving no build behind.
+Typings: `@types/index.d.ts` covers `jdb`; each bundle's declaration lives in `@types/dist/` and is copied next to the
+bundle by the build, so deep imports such as `@jeli/db/dist/adapters/indexeddb/index.js` are typed.
+
+Apps consume the bundled `dist/`, not `src/`, so rebuild after every change. Bundles and their source files are
+listed in `scripts/build.js`; files are joined in alphabetical order within each pattern, so a class must sort
+before the files that extend it.
 
 ## License
 

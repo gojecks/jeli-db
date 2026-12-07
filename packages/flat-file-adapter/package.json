@@ -1,7 +1,7 @@
 {
     "name": "jdb.flat-file.adapter",
     "version": "1.0.0-beta",
-    "description": "flat-file adapters for jelidb",
+    "description": "flat-file adapters for @jeli/db",
     "main": "index.js",
     "files": [
         "index.js"
