@@ -202,11 +202,12 @@ function Database(name, version) {
 
 
 
-    // network: blocked by the browser (CORS) or unreachable; origin: the server refused this site's origin
+    // network: blocked (CORS) or unreachable; origin: the server refused this site's origin; database: the server has none
     function blockedKind(err) {
         var data = (err && err.netData) || err || {};
         if (data.type === 'jOriginException') return 'origin';
         if (data.status === 0) return 'network';
+        if (data.status === 503 && /database_connection_required/.test((err && err.message) || '')) return 'database';
         return null;
     }
 
@@ -218,6 +219,8 @@ function Database(name, version) {
         var message;
         if (kind === 'origin') {
             message = 'Could not load ' + source + ': ' + host + ' refused requests from ' + origin + ' because it is not in the application\'s whitelisted domains.';
+        } else if (kind === 'database') {
+            message = 'Could not load ' + source + ': ' + host + ' has no database connection, so tables, queries and data are not available.';
         } else if (kind === 'network') {
             message = 'Could not load ' + source + ' from ' + host + ': the request was blocked or the server is unreachable. This is usually CORS: the server does not allow requests from ' + origin + '.';
         } else {
