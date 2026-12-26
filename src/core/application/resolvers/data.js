@@ -264,7 +264,7 @@ class CoreDataResolver {
 
         // update the storage
         Object.keys(failedRecords || {}).forEach(type => {
-            if (failedRecords[type].length) {
+            if (actions[type] && failedRecords[type].length) {
                 actions[type]();
             }
         });

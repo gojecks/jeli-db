@@ -83,6 +83,16 @@ describe('schema refresh', function () {
             assert.strictEqual(sandbox.__state.refreshed.length, 0);
             assert.strictEqual(sandbox.__state.attempts, 1);
         });
+
+        it('a class-instance handler keeps its own methods (console queryHandler)', async function () {
+            const sandbox = setup({ serverSchema: true, columnKnown: true });
+            const logged = [];
+            vm.runInContext('globalThis.__Handler = class { constructor(log) { this.log = log; } onSuccess(res) { this.write(res); } write(res) { this.log(res.updated); } };', sandbox);
+            const handler = new sandbox.__Handler(v => logged.push(v));
+            sandbox.__instance.jQl('update -organisation -{"name":"x"} -{"name":"agency"}', handler);
+            await new Promise(r => setTimeout(r, 10));
+            assert.deepStrictEqual(logged, [1]);
+        });
     });
 
     describe('refreshTableSchemas', function () {

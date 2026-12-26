@@ -64,6 +64,8 @@ class BaseInstance {
                     lastModified: tables[tblName].lastModified,
                     index: tables[tblName].index,
                     alias: tables[tblName].alias || '',
+                    events: tables[tblName].events,
+                    maxRecords: tables[tblName].maxRecords || null,
                     policies: (tables[tblName].policies || {
                         read: ['*'],
                         write: ['*']
@@ -112,7 +114,8 @@ class BaseInstance {
         // the column may have been added on the server since this browser cached the schema
         function withSchemaRetry(taskHandler, context) {
             if (!privateApi.getConfigData('useFrontendOnlySchema', context.name)) return taskHandler;
-            return Object.assign({}, taskHandler, {
+            // keep the prototype: a class-instance handler's own methods use `this`
+            return Object.assign(Object.create(taskHandler), {
                 onError: err => {
                     const table = unknownColumnTable(err);
                     if (!table) return taskHandler.onError(err);

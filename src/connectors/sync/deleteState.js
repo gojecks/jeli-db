@@ -52,72 +52,49 @@ class DeleteSyncState {
         mainRequest();
     }
 
-    /**
-     * 
-     * @param {*} task 
-     * @param {*} res 
-     */
     static cleanUp(appName, deleteRecords, task, res) {
-        const delRecordName = DatabaseSyncConnector.coreApi.storeMapping.delRecordName;
-        const delRecordManager = DatabaseSyncConnector.coreApi.storageFacade.get(delRecordName, appName);
-        const resData = res.renamed || res.removed;
-        const totalTask = Object.keys(deleteRecords[task]);
-        const isDataBaseTask = ('database' == task) && resData[appName];
-        // check if records are fully processed
+        const coreApi = DatabaseSyncConnector.coreApi;
+        const delRecordName = coreApi.storeMapping.delRecordName;
+        const delRecordManager = coreApi.storageFacade.get(delRecordName, appName) || {};
+        const stored = (delRecordManager[appName] || {})[task] || {};
+        const resData = (res && (res.renamed || res.removed)) || {};
+        const totalTask = Object.keys(deleteRecords[task] || {});
+        let processed = 0;
         totalTask.forEach(taskName => {
-            if (resData.hasOwnProperty(taskName)) {
-                if (('object' !== typeof resData[taskName]) && resData[taskName]) {
-                    delete delRecordManager[appName][task][taskName];
-                } else {
-                    syncHelper.setMessage(resData[taskName].message);
-                }
+            const result = resData[taskName];
+            if (result && 'object' !== typeof result) {
+                delete stored[taskName];
+                processed++;
             } else {
-                syncHelper.setMessage(`Unable to remove ${task} (${taskName}) from the server`);
+                syncHelper.setMessage((result && result.message) || `Unable to remove ${task} (${taskName}) from the server`);
             }
         });
 
-        /**
-         * check is request type was database
-         */
-        if (isDataBaseTask && (inc == totalTask.length)) {
+        const isDataBaseTask = ('database' == task) && !!resData[appName];
+        if (isDataBaseTask && processed == totalTask.length) {
             delete delRecordManager[appName];
         }
 
-        //update the storage
-        DatabaseSyncConnector
-            .coreApi
-            .storageFacade
-            .set(delRecordName, delRecordManager, appName);
-        /**
-         * reset deletedRecords
-         */
-        if (inc == totalTask.length) {
+        coreApi.storageFacade.set(delRecordName, delRecordManager, appName);
+        if (processed == totalTask.length) {
             if (isDataBaseTask) {
-                DatabaseSyncConnector
-                    .coreApi
-                    .closeDB(appName, true);
+                coreApi.closeDB(appName, true);
             } else {
-                DatabaseSyncConnector
-                    .coreApi
-                    .getActiveDB(appName)
-                    .get(DatabaseSyncConnector.coreApi.constants.RESOLVERS)
-                    .deleteManager()
+                coreApi.getActiveDB(appName)
+                    .get(coreApi.constants.RESOLVERS)
+                    .deleteManager(appName)
                     .reset();
             }
         }
     }
 
-    /**
-     * 
-     * @param {*} taskName 
-     */
-    static done(appName, deleteRecords, taskName, res){
+    static done(appName, deleteRecords, serverResource, taskName, res) {
         if (res) {
             this.cleanUp(appName, deleteRecords, taskName, res);
         }
 
         if (taskName != 'database') {
-            startSyncState(appName, serverResource, true);
+            startSyncState(appName, serverResource, DatabaseSyncConnector.coreApi.getActiveDB(appName));
         } else {
             syncHelper.finalizeProcess(appName);
         }
