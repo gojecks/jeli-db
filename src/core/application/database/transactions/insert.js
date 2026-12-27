@@ -64,9 +64,11 @@ function transactionInsert(data, hardInsert, tableName) {
         let dataExists = false;
         for (let index in tableInfo.index) {
             const tableColumnIndex = tableInfo.index[index];
-            // check the the index already exists
+            // composite keys are enforced by the server, which can also merge a duplicate insert
+            if (tableColumnIndex.fields) continue;
             const groupBy = tableColumnIndex.groupBy;
             const indexValue = pData[index];
+            if (indexValue === undefined || indexValue === null) continue;
             ref = groupBy ? pData[groupBy] : ref;
             if (tableColumnIndex.indexes) {
                 if (tableColumnIndex.indexes[indexValue]) {
