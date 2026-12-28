@@ -20,16 +20,8 @@ function Database(name, version) {
     var dbConfig = Object({
         // set to true to notify application is live and should manage syncing
         live: !1,
-        // provide URL for request eg(https://api.frontendonly.com)
-        serviceHost: null,
-        // provide an interceptor the will be called for all outgoing request
-        // this is usefull for adding authorization header to outgoing request
-        interceptor: null,
-        // { appKey, token(org, app) }: sets Authorization from each route's AUTH_TYPE (runs before interceptor)
-        auth: null,
-        // provide a custom XHR that will be used for all request
-        // default to internal XHR
-        $ajax: null,
+        // server client from FoHttp.client({ serviceHost, organisation, auth, interceptor, ajax }); none = offline DB
+        http: null,
         // set the storage path you prefer
         // supported are memory|localstorage|sessionStorage|indexeddb|sql|flatfile
         storage: 'memory',
@@ -48,9 +40,6 @@ function Database(name, version) {
         useFrontendOnlySchema: false,
         // set to true to ignore syncing data to server
         ignoreSync: false,
-        // organisation needed when connecting to frontendOnly server
-        // 
-        organisation: "_",
         version: version,
         /**
          * introduced in version 2.0.0
@@ -63,6 +52,8 @@ function Database(name, version) {
          * set to true to use WS for realtime data
          */
         enableSocket: false,
+        // fetch the app's routes from /functions on open; turn off when they are bundled
+        loadFunctions: true,
         /**
          * wait for api to load before starting DB
          */
@@ -85,10 +76,10 @@ function Database(name, version) {
      * 
      * @param {*} config 
      * {
-     *  disableApiLoading: false
+     *  loadFunctions: true
      *  isClientMode: false,
      *  isLoginRequired: false
-     *  serviceHost: ""
+     *  http: FoHttp.client({...})
      *  live: false
      *  
      * }
@@ -138,7 +129,13 @@ function Database(name, version) {
         } else if (!_activeDBApi.instance) {
             //set production flag
             //register our configuration
-            requestMapping = RequestMapping.createInstance(name);
+            const http = dbConfig.http;
+            if (http && !(isfunction(http.build) && isfunction(http.send) && isfunction(http.loadRoutes))) {
+                return reject({ message: 'open({ http }) needs a client from FoHttp.client()', code: 'INVALID_HTTP_CLIENT' });
+            }
+            // the client's appName defaults to the DB name
+            if (http && !http.appName) http.appName = name;
+            requestMapping = http ? http.routes : null;
             _activeDBApi
                 .incrementInstance()
                 .get(constants.RESOLVERS)
@@ -183,8 +180,8 @@ function Database(name, version) {
         /**
          * load api before continue process
          */
-        if (!dbConfig.disableApiLoading && dbConfig.serviceHost && requestMapping) {
-            var apiMappingRequest = requestMapping.resolveCustomApis();
+        if (shouldLoadFunctions(dbConfig) && requestMapping) {
+            var apiMappingRequest = dbConfig.http.loadRoutes();
             if (dbConfig.waitApiToLoad) {
                 apiMappingRequest.then(continueProcess, err => {
                     addWarning('functions', err);
@@ -202,6 +199,11 @@ function Database(name, version) {
 
 
 
+    // disableApiLoading is the older name for loadFunctions: false
+    function shouldLoadFunctions(config) {
+        return config.loadFunctions !== false && !config.disableApiLoading && !!config.http;
+    }
+
     // network: blocked (CORS) or unreachable; origin: the server refused this site's origin; database: the server has none
     function blockedKind(err) {
         var data = (err && err.netData) || err || {};
@@ -214,7 +216,7 @@ function Database(name, version) {
     function addWarning(source, err) {
         var data = (err && err.netData) || err || {};
         var kind = blockedKind(err) || 'error';
-        var host = dbConfig.serviceHost || 'the server';
+        var host = (dbConfig.http && dbConfig.http.serviceHost) || 'the server';
         var origin = (data.reason && data.reason.origin) || ((typeof location !== 'undefined' && location.origin) ? location.origin : 'this origin');
         var message;
         if (kind === 'origin') {
@@ -361,24 +363,9 @@ function Database(name, version) {
     });
 }
 
-/**
- * register global AJAX interceptor to JDB plugins
- */
-Database.registerGlobalInterceptor = function (type, fn) {
-    if (!_globalInterceptors.has(type)) {
-        _globalInterceptors.set(type, []);
-    }
-
-    _globalInterceptors.get(type).push(fn);
-
-    return this;
-};
-
 Database.plugins = PluginsInstance;
 Database.storageAdapter = StorageAdapter;
 Database.connectors =  ConnectorAdapter;
-// register instance of ApiMapper
-Database.API = ApiMapper;
 Database.EVENT_TYPES = {
     ONCREATE: 'onCreate',
     ONUPGRADE: 'onUpgrade'

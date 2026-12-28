@@ -5,11 +5,11 @@ const path = require('path');
 
 const src = file => fs.readFileSync(path.join(__dirname, '../src', file), 'utf8');
 
-// xhr/index.js is build-concatenated; run it alone with stub helpers
+// http/ajax.js is build-concatenated; run it alone with stub helpers
 function loadXhr() {
     const sandbox = {
         Map, Promise, Object, JSON, Array,
-        _globalInterceptors: new Map(),
+        HttpInterceptors: { run: (type, options) => options },
         noop: () => {},
         isundefined: v => v === undefined,
         isobject: v => v !== null && typeof v === 'object',
@@ -20,7 +20,7 @@ function loadXhr() {
         DBPromiseExtension: class { constructor() { this.handlers = {}; } call() {} },
         DBPromise: class extends Promise { constructor(fn) { super(fn); } }
     };
-    vm.runInNewContext(src('utils/xhr/index.js') + '\nthis.AjaxSetup = AjaxSetup;', sandbox);
+    vm.runInNewContext(src('http/ajax.js') + '\nthis.AjaxSetup = AjaxSetup;', sandbox);
     return sandbox.AjaxSetup;
 }
 

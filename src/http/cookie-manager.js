@@ -5,6 +5,7 @@
  * @param {*} options 
  */
 function $cookie(name, value, options) {
+    if (typeof document === 'undefined') return null;
     if (typeof value != "undefined") {
         options = options || {};
         if (value === null) {

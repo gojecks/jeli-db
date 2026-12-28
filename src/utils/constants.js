@@ -20,7 +20,3 @@ var DB_EVENT_NAMES = {
     DROP_TABLE: 'onDropTable',
     UPDATE_TABLE: 'onUpdateTable'
 };
-/**
- * @internal
- */
-var _globalInterceptors = new Map();

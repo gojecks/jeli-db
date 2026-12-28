@@ -40,4 +40,12 @@ describe('api() with a route missing from the api mapping', () => {
         assert.deepStrictEqual(await instance.api('/v2/x'), { result: 'ok' });
         assert.strictEqual(errors.length, 0);
     });
+
+    it('says so when the DB has no http client', async () => {
+        const { instance, errors } = load({ isErrorState: 'no http client' });
+        const err = await instance.api('/v2/x').then(() => null, e => e);
+        assert.strictEqual(err.code, 'NO_HTTP_CLIENT');
+        assert.strictEqual(err.message, 'no http client');
+        assert.deepStrictEqual(errors, []);
+    });
 });

@@ -39,8 +39,8 @@ jdb('Shop', 1)
     });
 ```
 
-`open()` options include `storage`, `schemaPath`, `serviceHost`, `organisation`, `live` (realtime),
-`ignoreSync`, `isClientMode`, `isLoginRequired`, `interceptor` and `useFrontendOnlySchema`. See
+`open()` options include `storage`, `schemaPath`, `http` (the server client, see below), `live` (realtime),
+`ignoreSync`, `isClientMode`, `isLoginRequired` and `useFrontendOnlySchema`. See
 [`@types/index.d.ts`](@types/index.d.ts) for the full API.
 
 ## Files in the package
@@ -49,7 +49,8 @@ Every file is a UMD bundle: load it with a `<script>` tag (it sets the global in
 
 | File | Global | Contents |
 |---|---|---|
-| `dist/jdb.js`, `dist/jdb.min.js` | `jdb` | The database (the package's `main` is the minified one) |
+| `dist/jdb.js`, `dist/jdb.min.js` | `jdb` | The database, no HTTP code (the package's `main` is the minified one) |
+| `dist/http.js` | `FoHttp` | The FrontendOnly API client: routes, auth headers, interceptors, XHR |
 | `dist/adapters/indexeddb/index.js` | `IndexedDBAdapter` | IndexedDB storage |
 | `dist/adapters/sql/index.js` | `sqlAdapter` | WebSQL/SQL storage |
 | `dist/adapters/flat-file/index.js` | `FlatFileAdapter` | Flat-file storage |
@@ -62,11 +63,48 @@ Every file is a UMD bundle: load it with a `<script>` tag (it sets the global in
 Storage adapters other than memory, localStorage and sessionStorage ship here: register one with
 `jdb.storageAdapter.add(name, Adapter)` before `open()`.
 
+## Server client (FoHttp)
+
+HTTP lives in `dist/http.js`. The platform routes and the request/response interceptors are global on `FoHttp`;
+the server settings go on a client, which is passed to `open({ http })`. A database opened without one is
+offline only, and its server calls reject with `code: 'NO_HTTP_CLIENT'`.
+
+```js
+import * as jdb from '@jeli/db/dist/jdb';
+import * as FoHttp from '@jeli/db/dist/http';
+
+FoHttp.API.set(apiList);                          // platform routes, shared by every client
+FoHttp.interceptors.add('request', options => options);
+
+const http = FoHttp.client({
+    serviceHost: 'https://api.frontendonly.com',
+    organisation: 'my-org',                       // defaults to "_"
+    auth: { appKey, token: (org, app) => tokens.get(org, app) },
+    interceptor: (options, route) => {},          // optional, this client only
+    ajax: null                                    // optional, replaces the internal XHR (skips the global interceptors)
+});
+jdb('my-app', 1).open({ http, storage: 'localStorage' });
+```
+
+`appName` defaults to the database name. Each client keeps its own custom routes, loaded from `GET /functions`
+on open unless `loadFunctions: false`; lookups check those and then `FoHttp.API`. The same client works without
+a database:
+
+```js
+const api = FoHttp.client({ appName, organisation, serviceHost, auth: { appKey, token } });
+await api.loadRoutes();
+const me = await api.request('/user/me');
+```
+
+A client has `build(req)`, `send(options)`, `request(req)`, `loadRoutes()`, `routes` and `serviceHost`; any object
+with those can be passed as `http`.
+
 ## Source layout (this repo)
 
 | Path | Contents |
 |---|---|
 | `src/core` | Database, tables, transactions, query builder, schema handling, import/export |
+| `src/http` | `FoHttp` (`dist/http.js`): clients, auth headers, route tables, interceptors, XHR |
 | `src/plugins` | `jQl` commands: `create`, `alter`, `select`, `insert`, `update`, `delete`, `drop`, `truncate`, `batch`, `schema`, env commands |
 | `src/connectors` | `realtime` (socket channels, presence), `sync` (push/pull with the server), `schedulers` |
 | `src/services` | `users` and `sessions` |

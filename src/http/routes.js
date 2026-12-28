@@ -18,7 +18,7 @@ class RequestMapping {
      * @param {*} stateName
      */
     get(url, method) {
-        return Database.API.find(url, this.customApiRepository, method);
+        return ApiMapper.find(url, this.customApiRepository, method);
     }
 
     /**
@@ -31,7 +31,7 @@ class RequestMapping {
             if (isarray(config)) {
                 config.forEach(conf => this.set(conf));
             } else {
-                const conf = this.customApiRepository.find((api) => (api.URL === config.URL && api.METHOD === config.METHOD));
+                const conf = this.customApiRepository.find((api) => (api.URL === config.URL && String(api.METHOD).toUpperCase() === String(config.METHOD).toUpperCase()));
                 if (conf) {
                     Object.assign(conf, config);
                 } else {
@@ -53,29 +53,24 @@ class RequestMapping {
         return this.customApiRepository.filter((api) => api[name] === value);
     }
     getAllClientApis() {
-        return copy(Database.API.get(), true);
+        return copy(ApiMapper.get(), true);
     }
     getAllCustomApis() {
         return copy(this.customApiRepository, true);
     }
-    /**
-     * load customApiRepositoryS
-     * loaded APIS is only for dev purpose
-     */
-    resolveCustomApis() {
-        if (this.isResolvedCustom) {
-            return this;
-        }
-
-        const requestOptions = privateApi.buildHttpRequestOptions(this.appName, { path: '/functions' });
-        return privateApi.$http(requestOptions)
+    // the app's own routes from GET /functions; once per instance
+    load(client) {
+        if (this.isResolvedCustom) return Promise.resolve(this);
+        return FoHttp.request(client, { path: '/functions' })
             .then(res => {
                 this.isResolvedCustom = true;
                 if (isarray(res)) {
                     this.customApiRepository = copy(res);
                 }
+                return this;
             });
     }
+
     /**
      * remove api from list
      * @param {*} url
@@ -135,7 +130,7 @@ class ApiMapper {
                     isequal(api.URL, key) ||
                     api.regex && new RegExp(api.regex).test(key)
                 ) &&
-                (!method || method === api.METHOD)
+                (!method || String(method).toUpperCase() === String(api.METHOD).toUpperCase())
             )
         );
         return this.coreApiRepository.find(matches) ||

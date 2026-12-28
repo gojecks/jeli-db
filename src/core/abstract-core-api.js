@@ -490,93 +490,21 @@ class privateApi {
         });
     };
 
-    /**
-     * 
-     * @param {*} dbName 
-     * @param {*} options: {tbl, path, method}
-     * @returns 
-     */
-    // open({ auth: { appKey, token(org, app) } }): pick the Authorization header from the route's AUTH_TYPE
-    static resolveAuthorization(resolver, requestState, withClient, org, app) {
-        const auth = resolver.auth;
-        const type = Number(requestState.AUTH_TYPE) || 0;
-        // keep withClient's own key, ours would target this app instead
-        if (!auth || (withClient && (!type || (type != 1 && withClient.appKey)))) return null;
-        const access = (type > 0 && auth.token) ? auth.token(org, app) : null;
-        const bearer = access && (access.bearer || access.accessToken);
-        // AUTH_TYPE 2 accepts appKey or token: use appKey once the token has expired
-        if (bearer && !(type == 2 && this.isTokenExpired(access, bearer))) return `Bearer ${bearer}`;
-        return `Basic ${(withClient && withClient.appKey) || auth.appKey}`;
+    // the client the app passed to open({ http }); null for an offline DB
+    static httpClient(dbName) {
+        return this.getConfigData('http', dbName) || null;
     }
 
-    static isTokenExpired(access, bearer) {
-        let expiresAt = access.expires_at;
-        if (!expiresAt) {
-            try {
-                const exp = JSON.parse(Base64Fn.decode(bearer.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).exp;
-                expiresAt = exp ? exp * 1000 : 0;
-            } catch (e) {
-                return false;
-            }
-        }
-        return !!expiresAt && expiresAt <= Date.now();
-    }
-
+    // request options for a mapped route; { isErrorState: true } when it is not mapped
     static buildHttpRequestOptions(dbName, reqOptions) {
-        let options = { isErrorState: true };
-        const resolver = this.getActiveDB(dbName).get(constants.RESOLVERS).get();
-        const buildHeaders = (tbl) => {
-            const org = reqOptions.withClient?.organisation || resolver.organisation;
-            const app = reqOptions.withClient?.application || dbName;
-            const headers = {
-                Authorization: this.resolveAuthorization(resolver, requestState, reqOptions.withClient, org, app) || ((reqOptions.withClient && reqOptions.withClient.appKey) ? `Basic ${reqOptions.withClient.appKey}` : "Bearer *"),
-                'X-REQ-OPTS': Base64Fn.encode(
-                    `${org}:${app}:${tbl}:${(Math.floor(+new Date / 1000) * 1000)}:${resolver.nonce || ''}`
-                )
-            };
+        const http = this.httpClient(dbName);
+        return http ? http.build(reqOptions) : { isErrorState: 'no http client, pass open({ http: FoHttp.client({...}) })' };
+    }
 
-            /**
-             * set X-CSRF-TOKEN
-             * only when defined
-             */
-            const cToken = $cookie('X-CSRF-TOKEN');
-            if (cToken) {
-                headers['X-CSRF-TOKEN'] = cToken;
-            }
-
-            return headers;
-        };
-
-
-        // requestState can either be a STRING or OBJECT { URL:STRING, tbl:String, AUTH_TYPE:Boolean}
-        const requestState = resolver.requestMapping.get(reqOptions.path, reqOptions.method);
-        if (requestState) {
-            let tbl = reqOptions.tbl || requestState.tbl;
-            const cache = reqOptions.cache || requestState.CACHE || null;
-            if (isarray(tbl)) tbl = JSON.stringify(tbl);
-            // configure request options
-            options = AjaxSetup.getOptions({
-                url: `${(reqOptions.URL || resolver.serviceHost || '')}${reqOptions.path}`,
-                $appName: dbName,
-                type: (requestState.METHOD || 'GET').toLowerCase(),
-                dataType: 'json',
-                headers: buildHeaders(tbl || ''),
-                requestState: requestState,
-                cache: cache,
-                data: reqOptions.data,
-                withClient: reqOptions.withClient,
-                responseType: reqOptions.responseType
-            });
-
-
-            //initialize our network interceptor
-            if (resolver.interceptor) {
-                resolver.interceptor(options, requestState);
-            }
-        }
-
-        return options;
-    };
+    static request(dbName, req) {
+        const http = this.httpClient(dbName);
+        return http ? http.request(req) : Promise.reject({ message: 'no http client', code: 'NO_HTTP_CLIENT' });
+    }
 
     /**
      * 
@@ -755,26 +683,9 @@ class privateApi {
         return Promise.resolve({ message: 'Nothing to sync' });
     };
 
-    /**
-     * 
-     * @param {*} options 
-     */
-    static $http = (function () {
-        let userDefinedAjaxChecked = false;
-        let userDefinedAjax = null;
-        return function (options) {
-            // one time  check for user custom ajax
-            if (!userDefinedAjaxChecked) {
-                userDefinedAjaxChecked = true;
-                userDefinedAjax = privateApi.getConfigData('$ajax', options.$appName);
-            }
-
-            // use userDefined Ajax if configured
-            if (userDefinedAjax) {
-                return userDefinedAjax(options);
-            }
-
-            return AjaxSetup.request(options);
-        };
-    })();
+    static $http(options, dbName) {
+        if (options && options.isErrorState) return Promise.reject({ message: typeof options.isErrorState === 'string' ? options.isErrorState : 'route is not in the api mapping', code: typeof options.isErrorState === 'string' ? 'NO_HTTP_CLIENT' : 'API_NOT_MAPPED' });
+        const http = (options && options.$client) || (dbName && this.databaseContainer.has(dbName) ? this.httpClient(dbName) : null);
+        return http ? http.send(options) : Promise.reject({ message: 'no http client', code: 'NO_HTTP_CLIENT' });
+    }
 }

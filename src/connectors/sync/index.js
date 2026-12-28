@@ -23,7 +23,7 @@ class DatabaseSyncConnector {
             this.resolver.networkResolver.handler = handler;
         }
 
-        if (this.resolver.networkResolver.serviceHost) {
+        if (this.resolver.networkResolver.http) {
             syncHelper.pullResource(this.config.name)
                 .then((response) => {
                     const resourceChecker = response;
@@ -79,7 +79,7 @@ class DatabaseSyncConnector {
                     syncHelper.killState(this.config.name);
                 });
         } else {
-            syncHelper.setMessage('Error processing sync, serviceHost was not defined');
+            syncHelper.setMessage('Error processing sync, no http client was given to open()');
             printLog();
         }
     }

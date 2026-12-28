@@ -28,18 +28,53 @@ declare namespace jdb {
         enablePlugins(names: string[]): void;
     };
 
-    /** Global api mapping shared by every database. */
-    const API: {
+    /** Server settings, set in app code with FoHttp.client(). */
+    interface HttpClientConfig {
+        /** Defaults to the name of the DB the client is opened with. */
+        appName?: string;
+        serviceHost?: string | null;
+        /** Defaults to "_". */
+        organisation?: string;
+        nonce?: string;
+        /** Sets Authorization from each route's AUTH_TYPE (runs before interceptor). */
+        auth?: { appKey?: string; token?(org: string, app: string): any } | null;
+        /** Called for every outgoing request, e.g. to add headers. */
+        interceptor?: ((options: Record<string, any>, route: ApiRoute) => any) | null;
+        /** Custom request function used instead of the internal XHR. */
+        ajax?: ((options: Record<string, any>) => Promise<any>) | null;
+        routes?: any;
+    }
+
+    /** From FoHttp.client() (@jeli/db/dist/http.js); pass to open({ http }) or use without a DB. */
+    interface HttpClient extends HttpClientConfig {
+        routes: any;
+        build(req: TransportRequest): Record<string, any>;
+        send(options: Record<string, any>): Promise<any>;
+        request(req: string | TransportRequest): Promise<any>;
+        loadRoutes(): Promise<any>;
+    }
+
+    interface TransportRequest {
+        path: string;
+        method?: string;
+        tbl?: string | string[];
+        data?: any;
+        cache?: any;
+        URL?: string;
+        withClient?: { organisation?: string; application?: string; appKey?: string };
+        responseType?: XMLHttpRequestResponseType;
+    }
+
+    /** FoHttp.API: the platform routes shared by every client. */
+    interface ApiMapping {
         get(): ApiRoute[];
         get(url: string): ApiRoute | undefined;
         set(routes: ApiRoute | ApiRoute[]): void;
         remove(url: string): void;
         clear(): void;
-    };
+    }
 
     const EVENT_TYPES: { ONCREATE: 'onCreate'; ONUPGRADE: 'onUpgrade' };
-
-    function registerGlobalInterceptor(type: string, fn: (...args: any[]) => any): typeof jdb;
 
     interface Opener {
         open(options?: OpenOptions): OpenPromise;
@@ -53,19 +88,12 @@ declare namespace jdb {
         storage?: StorageName;
         /** Local storage key, defaults to the database name; set one per environment to keep their data apart. */
         storageName?: string | null;
-        /** API host, e.g. https://api.frontendonly.com */
-        serviceHost?: string | null;
-        organisation?: string;
+        /** Server client from FoHttp.client(); without it the DB is offline only. */
+        http?: HttpClient | null;
         /** Push each write to the server as it happens. */
         live?: boolean;
         /** true, or the tables whose writes are not synced. */
         ignoreSync?: boolean | string[];
-        /** Called for every outgoing request, e.g. to add headers. */
-        interceptor?: ((options: HttpRequest, requestState: RequestState) => any) | null;
-        /** Sets Authorization from each route's AUTH_TYPE (runs before interceptor). */
-        auth?: { appKey?: string; token?: (organisation: string, app: string) => string | null | undefined } | null;
-        /** Custom request function used instead of the internal XHR. */
-        $ajax?: ((options: HttpRequest) => Promise<any>) | null;
         isClientMode?: boolean;
         isLoginRequired?: boolean;
         /** Local or remote folder holding the schema files. */
@@ -76,6 +104,9 @@ declare namespace jdb {
         alwaysCheckSchema?: boolean;
         /** Use a WebSocket for realtime updates. */
         enableSocket?: boolean;
+        /** Fetch the app's routes from /functions on open (default true); turn off when they are bundled. */
+        loadFunctions?: boolean;
+        /** @deprecated use loadFunctions: false */
         disableApiLoading?: boolean;
         /** Wait for the app's api mapping before resolving open() (default true). */
         waitApiToLoad?: boolean;
@@ -192,7 +223,7 @@ declare namespace jdb {
         env: DatabaseEnv;
         schema: PublicSchema;
         helpers: { list: any[]; add(help: any): void; get(): any[]; overwrite(helps: any[]): void };
-        /** Present when serviceHost is set. */
+        /** Present when opened with an http client. */
         clientService?: ClientService;
 
         table(name: string, mode?: string): Table;

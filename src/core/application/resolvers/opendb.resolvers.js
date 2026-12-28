@@ -1,12 +1,11 @@
 class openedDBResolvers {
     networkResolver = ({
-        serviceHost: null,
+        http: null,
         dirtyCheker: true,
         conflictResolver: null,
         resolveDeletedTable: (currentProcessTbl) => confirm('Are you sure you want to drop table ' + currentProcessTbl),
         logger: [],
         logService: noop,
-        interceptor: noop,
         deletedRecords: {
             table: {},
             database: {},
@@ -18,8 +17,7 @@ class openedDBResolvers {
         },
         appKey: "*",
         inProduction: false,
-        ignoreSync: [],
-        $ajax: false
+        ignoreSync: []
     });
     constructor() { }
 

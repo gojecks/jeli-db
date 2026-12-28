@@ -9,6 +9,7 @@ const pkg = require('../package.json');
 
 const bundles = [
     { dest: 'jdb.js', global: 'jdb', ret: 'Database', src: ['src/utils/**/*.js', 'src/core/**/*.js', 'src/plugins/**/*.js', 'src/storage/**/*.js'] },
+    { dest: 'http.js', global: 'FoHttp', ret: 'FoHttp', src: ['src/utils/common.js', 'src/utils/serializer.js', 'src/utils/b64.js', 'src/core/helpers/promise.core.js', 'src/http/*.js'] },
     { dest: 'connectors/realtime.js', global: 'RealTimeConnector', ret: 'RealtimeConnector', src: ['src/connectors/realtime/*.js'] },
     { dest: 'connectors/scheduler.js', global: 'SchedulerConnector', ret: 'Scheduler', src: ['src/connectors/schedulers/*.js'] },
     { dest: 'connectors/sync.js', global: 'DatabaseSyncConnector', ret: 'DatabaseSyncConnector', src: ['src/connectors/sync/*.js'] },

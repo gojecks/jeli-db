@@ -28,12 +28,7 @@ class AjaxSetup {
     };
 
     static interceptor = Object.create({
-        resolveInterceptor: (type, options) => {
-            if (_globalInterceptors.has(type)) {
-                _globalInterceptors.get(type).forEach((interceptor) => interceptor(options));
-            }
-            return options;
-        }
+        resolveInterceptor: (type, options) => HttpInterceptors.run(type, options)
     })
 
     /**

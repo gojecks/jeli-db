@@ -17,6 +17,9 @@ class BaseInstance {
     api(path, data) {
         const options = isobject(path) ? path : { path, data };
         const httpRequestOptions = privateApi.buildHttpRequestOptions(this.name, options);
+        if (typeof httpRequestOptions.isErrorState === 'string') {
+            return Promise.reject({ message: httpRequestOptions.isErrorState, code: 'NO_HTTP_CLIENT' });
+        }
         // no request Match found
         if (httpRequestOptions.isErrorState) {
             const route = `${(options.method || 'GET').toUpperCase()} ${options.path}`;
@@ -398,7 +401,7 @@ class DatabaseInstance extends BaseInstance {
             }
         });
 
-        if (privateApi.getConfigData('serviceHost', name)) {
+        if (privateApi.httpClient(name)) {
             //add event listener to db
             // clientService
             this.clientService = new clientService(name);

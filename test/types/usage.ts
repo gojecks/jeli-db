@@ -7,21 +7,23 @@ import RealtimeConnector = require('@jeli/db/dist/connectors/realtime.js');
 import Scheduler = require('@jeli/db/dist/connectors/scheduler.js');
 import UserService = require('@jeli/db/dist/services/users.js');
 import SessionService = require('@jeli/db/dist/services/sessions.js');
+import FoHttp = require('@jeli/db/dist/http.js');
 
 jdb.storageAdapter.add('indexeddb', IndexedDBAdapter).add(['flatfile'], FlatFileAdapter, true);
 jdb.connectors.register('sync-connector', DatabaseSyncConnector);
 jdb.connectors.register('realtime-connector', RealtimeConnector);
-jdb.registerGlobalInterceptor('request', () => null).API.set({ URL: '/products', METHOD: 'GET' });
+FoHttp.interceptors.add('request', options => options);
+FoHttp.API.set({ URL: '/products', METHOD: 'GET' });
 
 jdb('Shop', 1)
     .open({
         storage: 'indexeddb',
         schemaPath: 'assets/schemas/',
-        serviceHost: 'https://api.example.com',
-        auth: { appKey: 'key', token: (org, app) => org + app },
+        http: FoHttp.client({ serviceHost: 'https://api.example.com', auth: { appKey: 'key', token: (org, app) => org + app } }),
         useFrontendOnlySchema: { loadData: ['products'], ttl: '1d' },
         ignoreSync: ['logs'],
-        openOnNetworkError: true
+        openOnNetworkError: true,
+        loadFunctions: false
     })
     .onCreate((event, next) => next())
     .onUpgrade((event, next) => next())
@@ -66,3 +68,7 @@ jdb('Shop', 1)
     .onError((err: unknown) => console.error(err));
 
 jdb('Shop').requiresLogin().open().then(event => event.result.api({ path: '/user/login', method: 'POST' }));
+
+const api = FoHttp.client({ appName: 'app', serviceHost: 'https://api.example.com', auth: { appKey: 'k' } });
+api.request({ path: '/user/me' }).then(res => res);
+api.loadRoutes();

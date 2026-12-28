@@ -154,7 +154,7 @@ class RealtimeConnector {
     }
 
     start(callback) {
-        if (RealtimeConnector.coreApi.getConfigData('serviceHost', this.dbName)) {
+        if (RealtimeConnector.coreApi.getConfigData('http', this.dbName)) {
             /**
              * start the polling
              */
