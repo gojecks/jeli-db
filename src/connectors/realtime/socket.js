@@ -75,8 +75,9 @@ class SocketService {
         // register socket event listeners
         this.events
             .on('error', () => {
-                console.log('socket connection Error, socket will be disconnected and destroyed.');
-                this.disconnect();
+                // the browser follows with 'close', which drives the reconnect
+                console.log('socket connection error.');
+                if (this.socket && this.socket.readyState < 2) this.socket.close();
             })
             .on('open', () => {
                 socketHeartBeat();
@@ -90,9 +91,13 @@ class SocketService {
                  */
                 clearTimeout(this.timerId);
                 console.log('connection closed.');
-                this.eventList.forEach(eventName => {
-                    this.socket.removeEventListener(eventName, socketEventHandler, false);
-                });
+                if (this.socket) {
+                    this.eventList.forEach(eventName => {
+                        this.socket.removeEventListener(eventName, socketEventHandler, false);
+                    });
+                    this.socket = null;
+                }
+                this.retryTime++;
 
                 // tell the realtime connector socket is disconnected
                 this.parentContext.events.emit('socket.disconnected');

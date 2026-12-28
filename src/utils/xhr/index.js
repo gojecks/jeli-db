@@ -256,10 +256,15 @@ class AjaxSetup {
                 this.processRequest(options);
             }
 
-            request.addEventListener('loadend', () => {
+            // Capacitor's patched XHR throws from getResponseHeader on a failed native request
+            const readHeader = name => {
+                try { return request.getResponseHeader(name); } catch (e) { return null; }
+            };
+
+            const onLoadEnd = () => {
                 if (request.readyState == 4) {
                     const response = {
-                        contentType: options.dataType || request.mimeType || request.getResponseHeader('content-type') || '',
+                        contentType: options.dataType || request.mimeType || readHeader('content-type') || '',
                         status: request.status,
                         path: options.url,
                         success: (
@@ -274,7 +279,7 @@ class AjaxSetup {
                     }
 
                     //send the response header
-                    const _csrfToken = request.getResponseHeader('X-CSRF-TOKEN');
+                    const _csrfToken = readHeader('X-CSRF-TOKEN');
                     if (_csrfToken) {
                         $cookie('X-CSRF-TOKEN', _csrfToken);
                     }
@@ -303,6 +308,14 @@ class AjaxSetup {
                     } else {
                         reject(result);
                     }
+                }
+            };
+
+            request.addEventListener('loadend', () => {
+                try {
+                    onLoadEnd();
+                } catch (e) {
+                    reject({ status: request.status || 0, message: e && e.message || 'Request failed' });
                 }
             });
             // add progress listener

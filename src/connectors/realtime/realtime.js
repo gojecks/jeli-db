@@ -335,6 +335,8 @@ class RealtimeConnector {
         })
             .on('socket.disconnected', () => {
                 console.log('socket disconnected, starting socket reconnect..');
+                const wasPaused = this.pausePolling;
+                this.socketConnected = false;
                 this.options.socketRedial = true;
                 this.pausePolling = false;
                 // disconnect socket for channels
@@ -342,8 +344,12 @@ class RealtimeConnector {
                     channel.events.emit({ type: 'closed' });
                 });
 
-                // start a new polling process to request a socket connection
-                initiatePolling();
+                // a running poll loop asks for a socket on its next tick; restart only a paused one
+                if (wasPaused) {
+                    const retries = Math.min(3, Math.max(0, this.socketInstance.retryTime - 1));
+                    clearTimeout(this.timerId);
+                    initiatePolling(this.options.socketReconnectTime * Math.pow(2, retries));
+                }
             });
     }
 
